@@ -7,29 +7,24 @@
 
 #include "DQMServices/Core/interface/DQMStore.h"
 #include "FWCore/Utilities/interface/Exception.h"
+#include "Geometry/CaloGeometry/interface/CaloCellGeometry.h"
+#include "Geometry/CaloGeometry/interface/CaloSubdetectorGeometry.h"
 #include "Validation/EcalHits/interface/EcalBarrelSimHitsValidation.h"
 #include <DataFormats/EcalDetId/interface/EBDetId.h>
+
+#include <CLHEP/Units/GlobalPhysicalConstants.h>
+#include <CLHEP/Units/SystemOfUnits.h>
 
 using namespace cms;
 using namespace edm;
 using namespace std;
 
 EcalBarrelSimHitsValidation::EcalBarrelSimHitsValidation(const edm::ParameterSet &ps)
-    : g4InfoLabel(ps.getParameter<std::string>("moduleLabelG4")),
-      EBHitsCollection(ps.getParameter<std::string>("EBHitsCollection")),
-      ValidationCollection(ps.getParameter<std::string>("ValidationCollection")) {
-  EBHitsToken =
-      consumes<edm::PCaloHitContainer>(edm::InputTag(std::string(g4InfoLabel), std::string(EBHitsCollection)));
-  ValidationCollectionToken =
-      consumes<PEcalValidInfo>(edm::InputTag(std::string(g4InfoLabel), std::string(ValidationCollection)));
-  // verbosity switch
-  verbose_ = ps.getUntrackedParameter<bool>("verbose", false);
-
-  myEntries = 0;
-  for (int myStep = 0; myStep < 26; myStep++) {
-    eRLength[myStep] = 0.0;
-  }
-}
+    : geoToken_(esConsumes()),
+      ebHitsToken_(consumes<edm::PCaloHitContainer>(ps.getParameter<edm::InputTag>("ebHitsCollection"))),
+      validationCollectionToken_(consumes<PEcalValidInfo>(ps.getParameter<edm::InputTag>("validationCollection"))),
+      myEntries_(0),
+      eRLength_() {}
 
 void EcalBarrelSimHitsValidation::bookHistograms(DQMStore::IBooker &ib, edm::Run const &, edm::EventSetup const &c) {
   ib.setCurrentFolder("EcalHitsV/EcalSimHitsValidation");
@@ -45,7 +40,17 @@ void EcalBarrelSimHitsValidation::bookHistograms(DQMStore::IBooker &ib, edm::Run
   meEBOccupancy_ = ib.book2D(histo, histo, 360, 0., 360., 170, -85., 85.);
 
   histo = "EB longitudinal shower profile";
-  meEBLongitudinalShower_ = ib.bookProfile(histo, histo, 26, 0., 26., 100, 0., 20000.);
+  meEBLongitudinalShower_ =
+      ib.bookProfile(histo, histo, eRLength_.size(), 0., static_cast<float>(eRLength_.size()), 100, 0., 20000.);
+
+  histo = "EB hits time";
+  meEBhitTime_ = ib.book1DD(histo, histo, 1000, 0., 25.);
+
+  histo = "EB hits jitter";
+  meEBhitJitter_ = ib.book1DD(histo, histo, 400, -1., 3.);
+
+  histo = "EB hits depth";
+  meEBhitDepth_ = ib.book1DD(histo, histo, 200, 0., 200.);
 
   histo = "EB hits energy spectrum";
   meEBhitEnergy_ = ib.book1DD(histo, histo, 4000, 0., 400.);
@@ -61,6 +66,12 @@ void EcalBarrelSimHitsValidation::bookHistograms(DQMStore::IBooker &ib, edm::Run
 
   histo = "EB hits energy spectrum 2";
   meEBhitEnergy2_ = ib.book1DD(histo, histo, 1000, 0., 0.001);
+
+  histo = "EB hits EM energy";
+  meEBhitEnergyEM_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
+
+  histo = "EB hits hadronic energy";
+  meEBhitEnergyHad_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
 
   histo = "EB crystal energy spectrum";
   meEBcrystalEnergy_ = ib.book1DD(histo, histo, 5000, 0., 50.);
@@ -103,27 +114,65 @@ void EcalBarrelSimHitsValidation::bookHistograms(DQMStore::IBooker &ib, edm::Run
 
   histo = "EB E16oE25";
   meEBe16oe25_ = ib.book1D(histo, histo, 100, 0.4, 1.1);
+
+  histo = "EB Crystal hits time";
+  meEBCrystalhitTime_ = ib.book1DD(histo, histo, 1000, 0., 25.);
+
+  histo = "EB Crystal hits jitter";
+  meEBCrystalhitJitter_ = ib.book1DD(histo, histo, 400, -1., 3.);
+
+  histo = "EB Crystal hits energy spectrum";
+  meEBCrystalhitEnergy_ = ib.book1DD(histo, histo, 4000, 0., 400.);
+
+  histo = "EB Crystal hits energy spectrum 2";
+  meEBCrystalhitEnergy2_ = ib.book1DD(histo, histo, 1000, 0., 0.001);
+
+  histo = "EB Crystal hits EM energy";
+  meEBCrystalhitEnergyEM_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
+
+  histo = "EB Crystal hits hadronic energy";
+  meEBCrystalhitEnergyHad_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
+
+  histo = "EB APD hits time";
+  meEBAPDhitTime_ = ib.book1DD(histo, histo, 1000, 0., 25.);
+
+  histo = "EB APD hits jitter";
+  meEBAPDhitJitter_ = ib.book1DD(histo, histo, 400, -1., 3.);
+
+  histo = "EB APD hits energy spectrum";
+  meEBAPDhitEnergy_ = ib.book1DD(histo, histo, 4000, 0., 400.);
+
+  histo = "EB APD hits energy spectrum 2";
+  meEBAPDhitEnergy2_ = ib.book1DD(histo, histo, 1000, 0., 0.001);
+
+  histo = "EB APD hits EM energy";
+  meEBAPDhitEnergyEM_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
+
+  histo = "EB APD hits hadronic energy";
+  meEBAPDhitEnergyHad_ = ib.book1DD(histo, histo, 1000, 0., 0.1);
 }
 
 void EcalBarrelSimHitsValidation::analyze(const edm::Event &e, const edm::EventSetup &c) {
   edm::LogInfo("EventInfo") << " Run = " << e.id().run() << " Event = " << e.id().event();
 
   edm::Handle<edm::PCaloHitContainer> EcalHitsEB;
-  e.getByToken(EBHitsToken, EcalHitsEB);
+  e.getByToken(ebHitsToken_, EcalHitsEB);
 
   // Do nothing if no Barrel data available
   if (!EcalHitsEB.isValid())
     return;
 
   edm::Handle<PEcalValidInfo> MyPEcalValidInfo;
-  e.getByToken(ValidationCollectionToken, MyPEcalValidInfo);
+  e.getByToken(validationCollectionToken_, MyPEcalValidInfo);
 
   std::vector<PCaloHit> theEBCaloHits;
   theEBCaloHits.insert(theEBCaloHits.end(), EcalHitsEB->begin(), EcalHitsEB->end());
 
-  myEntries++;
+  auto const *geometry = c.getData(geoToken_).getSubdetectorGeometry(DetId::Ecal, EcalBarrel);
 
-  double EBEnergy_ = 0.;
+  ++myEntries_;
+
+  double ebEnergy = 0.;
   std::map<unsigned int, std::vector<PCaloHit *>, std::less<unsigned int>> CaloHitMap;
 
   double eb1 = 0.0;
@@ -157,16 +206,41 @@ void EcalBarrelSimHitsValidation::analyze(const edm::Event &e, const edm::EventS
     uint32_t crystid = ebid.rawId();
     ebmap[crystid] += isim->energy();
 
-    EBEnergy_ += isim->energy();
-    nEBHits++;
+    ebEnergy += isim->energy();
+    ++nEBHits;
+
+    auto const jitter = isim->time() - timeOfFlight(isim->id(), geometry);
+
+    meEBhitTime_->Fill(isim->time());
+    meEBhitJitter_->Fill(jitter);
+    meEBhitDepth_->Fill(isim->depth());
     meEBhitEnergy_->Fill(isim->energy());
     if (isim->energy() > 0) {
       meEBhitLog10Energy_->Fill(log10(isim->energy()));
       int log10i = int((log10(isim->energy()) + 10.) * 10.);
-      if (log10i >= 0 && log10i < 140)
+      if (log10i >= 0 && static_cast<size_t>(log10i) < econtr.size())
         econtr[log10i] += isim->energy();
     }
     meEBhitEnergy2_->Fill(isim->energy());
+    meEBhitEnergyEM_->Fill(isim->energyEM());
+    meEBhitEnergyHad_->Fill(isim->energyHad());
+
+    if (isim->depth() == 1 || isim->depth() == 2) {
+      // Direct APD hits (causing spikes)
+      meEBAPDhitTime_->Fill(isim->time());
+      meEBAPDhitJitter_->Fill(jitter);
+      meEBAPDhitEnergy_->Fill(isim->energy());
+      meEBAPDhitEnergy2_->Fill(isim->energy());
+      meEBAPDhitEnergyEM_->Fill(isim->energyEM());
+      meEBAPDhitEnergyHad_->Fill(isim->energyHad());
+    } else {
+      meEBCrystalhitTime_->Fill(isim->time());
+      meEBCrystalhitJitter_->Fill(jitter);
+      meEBCrystalhitEnergy_->Fill(isim->energy());
+      meEBCrystalhitEnergy2_->Fill(isim->energy());
+      meEBCrystalhitEnergyEM_->Fill(isim->energyEM());
+      meEBCrystalhitEnergyHad_->Fill(isim->energyHad());
+    }
   }
 
   menEBCrystals_->Fill(ebmap.size());
@@ -197,11 +271,11 @@ void EcalBarrelSimHitsValidation::analyze(const edm::Event &e, const edm::EventS
     std::vector<uint32_t> ids25;
     ids25 = getIdsAroundMax(5, 5, bx, by, bz, ebmap);
 
-    for (unsigned i = 0; i < 25; i++) {
-      for (unsigned int j = 0; j < CaloHitMap[ids25[i]].size(); j++) {
+    for (unsigned i = 0; i < 25; ++i) {
+      for (unsigned int j = 0; j < CaloHitMap[ids25[i]].size(); ++j) {
         if (CaloHitMap[ids25[i]][j]->energy() > 0) {
           int log10i = int((log10(CaloHitMap[ids25[i]][j]->energy()) + 10.) * 10.);
-          if (log10i >= 0 && log10i < 140)
+          if (log10i >= 0 && static_cast<size_t>(log10i) < econtr25.size())
             econtr25[log10i] += CaloHitMap[ids25[i]][j]->energy();
         }
       }
@@ -232,27 +306,25 @@ void EcalBarrelSimHitsValidation::analyze(const edm::Event &e, const edm::EventS
     if (eb25 > 0.1)
       meEBe16oe25_->Fill(eb16 / eb25);
 
-    if (EBEnergy_ != 0) {
-      for (int i = 0; i < 140; i++) {
-        meEBhitLog10EnergyNorm_->Fill(-10. + (float(i) + 0.5) / 10., econtr[i] / EBEnergy_);
+    if (ebEnergy != 0) {
+      for (size_t i = 0; i < econtr.size(); ++i) {
+        meEBhitLog10EnergyNorm_->Fill(-10. + (float(i) + 0.5) / 10., econtr[i] / ebEnergy);
       }
     }
 
     if (eb25 != 0) {
-      for (int i = 0; i < 140; i++) {
+      for (size_t i = 0; i < econtr25.size(); ++i) {
         meEBhitLog10Energy25Norm_->Fill(-10. + (float(i) + 0.5) / 10., econtr25[i] / eb25);
       }
     }
   }
 
-  if (MyPEcalValidInfo.isValid()) {
-    if (MyPEcalValidInfo->eb1x1() > 0.) {
-      std::vector<float> BX0 = MyPEcalValidInfo->bX0();
-      meEBLongitudinalShower_->Reset();
-      for (int myStep = 0; myStep < 26; myStep++) {
-        eRLength[myStep] += BX0[myStep];
-        meEBLongitudinalShower_->Fill(float(myStep), eRLength[myStep] / myEntries);
-      }
+  if (MyPEcalValidInfo.isValid() && MyPEcalValidInfo->eb1x1() > 0.) {
+    std::vector<float> BX0 = MyPEcalValidInfo->bX0();
+    meEBLongitudinalShower_->Reset();
+    for (size_t myStep = 0; myStep < eRLength_.size(); ++myStep) {
+      eRLength_[myStep] += BX0[myStep];
+      meEBLongitudinalShower_->Fill(float(myStep), eRLength_[myStep] / myEntries_);
     }
   }
 }
@@ -267,8 +339,8 @@ float EcalBarrelSimHitsValidation::energyInMatrixEB(
   int startEta = centralZ * centralEta - goBackInEta;
   int startPhi = centralPhi - goBackInPhi;
 
-  for (int ieta = startEta; ieta < startEta + nCellInEta; ieta++) {
-    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; iphi++) {
+  for (int ieta = startEta; ieta < startEta + nCellInEta; ++ieta) {
+    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; ++iphi) {
       uint32_t index;
       if (abs(ieta) > 85 || abs(ieta) < 1) {
         continue;
@@ -301,8 +373,8 @@ std::vector<uint32_t> EcalBarrelSimHitsValidation::getIdsAroundMax(
   int startEta = centralZ * centralEta - goBackInEta;
   int startPhi = centralPhi - goBackInPhi;
 
-  for (int ieta = startEta; ieta < startEta + nCellInEta; ieta++) {
-    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; iphi++) {
+  for (int ieta = startEta; ieta < startEta + nCellInEta; ++ieta) {
+    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; ++iphi) {
       uint32_t index;
       if (abs(ieta) > 85 || abs(ieta) < 1) {
         continue;
@@ -331,8 +403,8 @@ bool EcalBarrelSimHitsValidation::fillEBMatrix(
   int startPhi = CentralPhi - goBackInPhi;
 
   int i = 0;
-  for (int ieta = startEta; ieta < startEta + nCellInEta; ieta++) {
-    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; iphi++) {
+  for (int ieta = startEta; ieta < startEta + nCellInEta; ++ieta) {
+    for (int iphi = startPhi; iphi < startPhi + nCellInPhi; ++iphi) {
       uint32_t index;
       if (abs(ieta) > 85 || abs(ieta) < 1) {
         continue;
@@ -400,7 +472,7 @@ uint32_t EcalBarrelSimHitsValidation::getUnitWithMaxEnergy(MapType &themap) {
   float maxEnergy = 0.;
 
   MapType::iterator iter;
-  for (iter = themap.begin(); iter != themap.end(); iter++) {
+  for (iter = themap.begin(); iter != themap.end(); ++iter) {
     if (maxEnergy < (*iter).second) {
       maxEnergy = (*iter).second;
       unitWithMaxEnergy = (*iter).first;
@@ -409,4 +481,10 @@ uint32_t EcalBarrelSimHitsValidation::getUnitWithMaxEnergy(MapType &themap) {
 
   LogDebug("GeomInfo") << " max energy of " << maxEnergy << " GeV in Unit id " << unitWithMaxEnergy;
   return unitWithMaxEnergy;
+}
+
+double EcalBarrelSimHitsValidation::timeOfFlight(const DetId &detId, CaloSubdetectorGeometry const *geometry) const {
+  auto const cellGeometry(geometry->getGeometry(detId));
+  assert(cellGeometry);
+  return cellGeometry->getPosition().mag() * CLHEP::cm / c_light;  // Units of c_light: mm/ns
 }

@@ -301,7 +301,7 @@ void EcalDigisValidationPh2::analyze(edm::Event const& event, edm::EventSetup co
         }
         if (sample < 3) {
           pedestalPreSample += mySample.adc();
-          pedestalPreSampleAnalog += mySample.adc() * gainConv[mySample.gainId()] * adcToGeV;
+          pedestalPreSampleAnalog += ebAnalogSignal[sample];
         }
 
         if (sample > 0 && mySample.gainId() > prevGainId) {
@@ -359,33 +359,39 @@ void EcalDigisValidationPh2::analyze(edm::Event const& event, edm::EventSetup co
 
       // Sample ratios
       if (Erec > 100. * adcToGeV) {
-        double erecp1 = 0.;
-        double erecp2 = 0.;
+        double erecp1OverErec = 0.;
+        double erecp2OverErec = 0.;
         if (pmax < static_cast<int>(nrSamples) - 1) {
-          erecp1 = ebAnalogSignal[pmax + 1] -
-                   pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax + 1]).gainId()];
-          meSp1OverSmax_->Fill(erecp1 / Erec);
+          erecp1OverErec =
+              (ebAnalogSignal[pmax + 1] -
+               pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax + 1]).gainId()]) /
+              Erec;
+          meSp1OverSmax_->Fill(erecp1OverErec);
           if (pmax < static_cast<int>(nrSamples) - 2) {
-            erecp2 = ebAnalogSignal[pmax + 2] -
-                     pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax + 2]).gainId()];
-            meSp2OverSmax_->Fill(erecp2 / Erec);
+            erecp2OverErec =
+                (ebAnalogSignal[pmax + 2] -
+                 pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax + 2]).gainId()]) /
+                Erec;
+            meSp2OverSmax_->Fill(erecp2OverErec);
           }
         }
         if (pmax > 1) {
-          auto const erecm1 =
-              ebAnalogSignal[pmax - 1] -
-              pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax - 1]).gainId()];
-          meSm1OverSmax_->Fill(erecm1 / Erec);
+          auto const erecm1OverErec =
+              (ebAnalogSignal[pmax - 1] -
+               pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax - 1]).gainId()]) /
+              Erec;
+          meSm1OverSmax_->Fill(erecm1OverErec);
           if (pmax < static_cast<int>(nrSamples) - 1) {
-            meSp1OverSmaxvsSm1OverSmax_->Fill(erecm1 / Erec, erecp1 / Erec);
+            meSp1OverSmaxvsSm1OverSmax_->Fill(erecm1OverErec, erecp1OverErec);
           }
           if (pmax > 2) {
-            auto const erecm2 =
-                ebAnalogSignal[pmax - 2] -
-                pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax - 2]).gainId()];
-            meSm2OverSmax_->Fill(erecm2 / Erec);
+            auto const erecm2OverErec =
+                (ebAnalogSignal[pmax - 2] -
+                 pedestalPreSampleAnalog * gainConv[static_cast<EcalLiteDTUSample>(ebdf[pmax - 2]).gainId()]) /
+                Erec;
+            meSm2OverSmax_->Fill(erecm2OverErec);
             if (pmax < static_cast<int>(nrSamples) - 2) {
-              meSp2OverSmaxvsSm2OverSmax_->Fill(erecm2 / Erec, erecp2 / Erec);
+              meSp2OverSmaxvsSm2OverSmax_->Fill(erecm2OverErec, erecp2OverErec);
             }
           }
         }

@@ -1,5 +1,5 @@
-#ifndef EcalBarrelSimHitsValidation_H
-#define EcalBarrelSimHitsValidation_H
+#ifndef Validation_EcalHits_EcalBarrelSimHitsValidation_h
+#define Validation_EcalHits_EcalBarrelSimHitsValidation_h
 
 /*
  * \file EcalBarrelSimHitsValidation.h
@@ -8,8 +8,6 @@
  *
  */
 
-#include "FWCore/Framework/interface/ConsumesCollector.h"
-#include "FWCore/Framework/interface/ESHandle.h"
 #include "FWCore/Framework/interface/Event.h"
 #include "FWCore/Framework/interface/EventSetup.h"
 #include "FWCore/Framework/interface/Frameworkfwd.h"
@@ -17,12 +15,16 @@
 #include "FWCore/MessageLogger/interface/MessageLogger.h"
 #include "FWCore/ParameterSet/interface/ParameterSet.h"
 
+#include "Geometry/CaloGeometry/interface/CaloGeometry.h"
+#include "Geometry/Records/interface/CaloGeometryRecord.h"
+
 #include "DQMServices/Core/interface/DQMEDAnalyzer.h"
 
 #include "SimDataFormats/CaloHit/interface/PCaloHit.h"
 #include "SimDataFormats/CaloHit/interface/PCaloHitContainer.h"
 #include "SimDataFormats/ValidationFormats/interface/PValidationFormats.h"
 
+#include <array>
 #include <map>
 #include <vector>
 
@@ -57,17 +59,15 @@ private:
   float eCluster2x2(MapType &themap);
   float eCluster4x4(float e33, MapType &themap);
 
-  std::string g4InfoLabel;
-  std::string EBHitsCollection;
-  std::string ValidationCollection;
+  double timeOfFlight(const DetId &detId, CaloSubdetectorGeometry const *geometry) const;
 
-  edm::EDGetTokenT<edm::PCaloHitContainer> EBHitsToken;
-  edm::EDGetTokenT<PEcalValidInfo> ValidationCollectionToken;
+  edm::ESGetToken<CaloGeometry, CaloGeometryRecord> const geoToken_;
 
-  bool verbose_;
+  edm::EDGetTokenT<edm::PCaloHitContainer> const ebHitsToken_;
+  edm::EDGetTokenT<PEcalValidInfo> const validationCollectionToken_;
 
-  int myEntries;
-  float eRLength[26];
+  int myEntries_;
+  std::array<float, 26> eRLength_;
 
   MonitorElement *menEBHits_;
 
@@ -77,18 +77,18 @@ private:
 
   MonitorElement *meEBLongitudinalShower_;
 
+  MonitorElement *meEBhitTime_;
+  MonitorElement *meEBhitJitter_;
+  MonitorElement *meEBhitDepth_;
   MonitorElement *meEBhitEnergy_;
-
   MonitorElement *meEBhitLog10Energy_;
-
   MonitorElement *meEBhitLog10EnergyNorm_;
-
   MonitorElement *meEBhitLog10Energy25Norm_;
-
   MonitorElement *meEBhitEnergy2_;
+  MonitorElement *meEBhitEnergyEM_;
+  MonitorElement *meEBhitEnergyHad_;
 
   MonitorElement *meEBcrystalEnergy_;
-
   MonitorElement *meEBcrystalEnergy2_;
 
   MonitorElement *meEBe1_;
@@ -104,6 +104,20 @@ private:
   MonitorElement *meEBe1oe25_;
   MonitorElement *meEBe9oe25_;
   MonitorElement *meEBe16oe25_;
+
+  MonitorElement *meEBCrystalhitTime_;
+  MonitorElement *meEBCrystalhitJitter_;
+  MonitorElement *meEBCrystalhitEnergy_;
+  MonitorElement *meEBCrystalhitEnergy2_;
+  MonitorElement *meEBCrystalhitEnergyEM_;
+  MonitorElement *meEBCrystalhitEnergyHad_;
+
+  MonitorElement *meEBAPDhitTime_;
+  MonitorElement *meEBAPDhitJitter_;
+  MonitorElement *meEBAPDhitEnergy_;
+  MonitorElement *meEBAPDhitEnergy2_;
+  MonitorElement *meEBAPDhitEnergyEM_;
+  MonitorElement *meEBAPDhitEnergyHad_;
 };
 
 #endif
